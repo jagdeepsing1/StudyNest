@@ -1242,8 +1242,7 @@ function renderGrades() {
             <span class="gcb-letter">${grade.letter}</span>
           </div>
         </div>
-        {/* corrected line */ }
-${grade.pct !== null ? progressBar(grade.pct, course.color) : ''}
+        ${grade.pct !== null ? progressBar(grade.pct, course.color) : ''}
         <div class="gcb-rows">${rows}</div>
       </div>`;
   }).join('');
