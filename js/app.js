@@ -423,7 +423,7 @@ function buildWeeklyTimeline() {
 // ══════════════════════════════════════════════
 
 /** Recommend the single most urgent thing to work on next. */
-function buildNextStepCard(assignments, _today) {
+function buildNextStepCard(assignments) {
   // Priority 1 — in-progress assignment closest to due
   // Priority 2 — not-started assignment closest to due
   // Priority 3 — first incomplete lesson in any course
