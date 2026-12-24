@@ -121,7 +121,7 @@ function statusBadge(status) {
     'graded'      : ['badge-success',  'Graded'],
     'late'        : ['badge-danger',   'Late'],
   };
-  const [cls, label] = map[status] || ['badge-neutral', status];
+  const [cls, label] = map[status] || ['badge-neutral', escHtml(status)];
   return `<span class="badge ${cls}">${label}</span>`;
 }
 
@@ -1595,6 +1595,15 @@ function renderSettings() {
         return;
       }
 
+      // Validate before asking for confirmation so the user isn't prompted
+      // for an invalid file. validateBackup() throws without touching any data.
+      try {
+        SN_STORAGE.validateBackup(parsed);
+      } catch {
+        alert("This file isn't a valid StudyNest backup.");
+        return;
+      }
+
       if (!confirm('Importing will replace all your current data. Continue?')) return;
 
       try {
@@ -1603,15 +1612,20 @@ function renderSettings() {
         alert("This file isn't a valid StudyNest backup.");
         return;
       }
-
       applyTheme();
       updateInboxBadge();
       navigate('dashboard');
-      // Brief success message via the topbar title (reverts when user navigates)
-      const title = document.getElementById('page-title');
-      const prev  = title.textContent;
-      title.textContent = '✓ Backup imported!';
-      setTimeout(() => { title.textContent = prev; }, 2500);
+      // Brief success message — guard against the element being gone if the
+      // user navigates away before the timeout fires.
+      const titleEl = document.getElementById('page-title');
+      if (titleEl) {
+        const prev = titleEl.textContent;
+        titleEl.textContent = '✓ Backup imported!';
+        setTimeout(() => {
+          const el = document.getElementById('page-title');
+          if (el && el.textContent === '✓ Backup imported!') el.textContent = prev;
+        }, 2500);
+      }
     };
 
     reader.readAsText(file);

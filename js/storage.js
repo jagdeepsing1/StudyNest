@@ -240,12 +240,12 @@ const SN_STORAGE = (() => {
   }
 
   /**
-   * Validates a backup object thoroughly, then atomically writes all keys.
-   * Throws a descriptive Error if anything is invalid — no data is changed.
+   * Validates a backup object thoroughly. Throws a descriptive Error if
+   * anything is invalid — does not touch localStorage.
    *
    * @param {unknown} obj — the parsed JSON from the imported file
    */
-  function importAll(obj) {
+  function validateBackup(obj) {
     // ── 1. Top-level shape ───────────────────────────────────────────────
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
       throw new Error('Backup must be a JSON object.');
@@ -275,8 +275,31 @@ const SN_STORAGE = (() => {
     if (typeof data.settings !== 'object' || data.settings === null || Array.isArray(data.settings)) {
       throw new Error('Backup data.settings must be a plain object.');
     }
+    const validStatuses = ['not-started', 'in-progress', 'submitted', 'graded', 'late'];
 
-    // ── 3. All-or-nothing write ──────────────────────────────────────────
+    for (const a of data.assignments) {
+      if (
+        !a || typeof a !== 'object' || Array.isArray(a) ||
+        typeof a.points !== 'number' || !Number.isFinite(a.points) ||
+        (a.grade !== null && (typeof a.grade !== 'number' || !Number.isFinite(a.grade))) ||
+        !validStatuses.includes(a.status)
+      ) {
+        throw new Error('Backup contains an invalid assignment.');
+      }
+    }
+  }
+
+  /**
+   * Validates then atomically writes all keys from a backup object.
+   * Throws without modifying localStorage if validation fails or a write fails.
+   *
+   * @param {unknown} obj — the parsed JSON from the imported file
+   */
+  function importAll(obj) {
+    // Validate first — throws immediately on any problem, nothing is written
+    validateBackup(obj);
+
+    const { data } = obj;
     // Serialise every value first so we detect any stringify errors before
     // touching localStorage. If any write then fails we roll back cleanly.
     const serialised = {};
@@ -335,7 +358,7 @@ const SN_STORAGE = (() => {
     // Settings
     getDefaultSettings, getSettings, saveSettings,
     // Export / Import
-    exportAll, importAll,
+    exportAll, validateBackup, importAll,
     // Dev
     resetAll,
   };

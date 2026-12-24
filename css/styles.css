@@ -1284,6 +1284,7 @@ label { font-size: .82rem; font-weight: 600; color: var(--text-secondary); displ
 .setting-row label { margin: 0; font-size: .875rem; font-weight: 500; color: var(--text-primary); }
 .setting-row input[type="text"] { max-width: 200px; }
 .setting-hint { font-size: .82rem; color: var(--text-muted); margin-bottom: 12px; }
+.data-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
 .toggle-group { display: flex; gap: 6px; }
 .toggle-btn {
