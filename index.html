@@ -69,6 +69,21 @@
       <header class="topbar" role="banner">
         <button id="sidebar-toggle" aria-label="Open navigation menu" aria-expanded="false">☰</button>
         <span id="page-title">Dashboard</span>
+        <!-- Bell button + notification panel -->
+        <div class="notif-wrap" id="notif-wrap">
+          <button class="notif-bell" id="notif-bell" aria-label="Notifications" aria-expanded="false">
+            🔔
+            <span class="notif-badge" id="notif-badge" style="display:none"></span>
+          </button>
+          <div class="notif-panel" id="notif-panel" hidden>
+            <div class="notif-panel-header">
+              <span class="notif-panel-title">Notifications</span>
+              <button class="notif-mark-all" id="notif-mark-all">Mark all read</button>
+            </div>
+            <div class="notif-list" id="notif-list"></div>
+          </div>
+        </div>
+
         <div class="topbar-avatar" id="topbar-avatar" title="Student profile" aria-label="Student avatar">A</div>
       </header>
 
