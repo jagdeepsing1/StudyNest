@@ -1585,24 +1585,58 @@ function buildNotifications() {
   const notifs = [];
   const today  = todayStr();
 
-  // ── Source: overdue assignments ──────────────────────────────────────
-  SN_STORAGE.getAssignments().forEach(a => {
-    if (['submitted', 'graded'].includes(a.status)) return;
-    if (!a.due || a.due >= today) return;
+  // dateOffset(n) — returns the local YYYY-MM-DD string for today + n days.
+  // Uses the same local-time approach as todayStr() to avoid DST surprises.
+  function dateOffset(n) {
+    const d = new Date();
+    d.setDate(d.getDate() + n);
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  }
 
-    // Stable ID: 'overdue-' + assignment id
-    notifs.push({
-      id    : `overdue-${a.id}`,
-      icon  : '⚠️',
-      title : `Overdue: ${a.title}`,
-      detail: `Was due ${formatDate(a.due)}`,
-      ts    : new Date(a.due).getTime(),
-      page  : 'assignment',
-      params: { assignmentId: a.id },
-    });
+  const tomorrow  = dateOffset(1);
+  const inTwoDays = dateOffset(2);
+
+  SN_STORAGE.getAssignments().forEach(a => {
+    // Skip assignments that are already done
+    if (['submitted', 'graded'].includes(a.status)) return;
+    if (!a.due) return;
+
+    const course = SN_DATA.courses.find(c => c.id === a.courseId);
+    const courseName = course ? course.name : a.courseId;
+
+    if (isOverdue(a.due)) {
+      // ── Overdue ──────────────────────────────────────────────────────
+      // Stable ID uses prefix 'overdue:' so a previously due-soon
+      // notification becomes a distinct new unread overdue notification.
+      notifs.push({
+        id    : `overdue:${a.id}`,
+        icon  : '⚠️',
+        title : `${courseName} — ${a.title} is overdue`,
+        detail: `Was due ${formatDate(a.due)}`,
+        ts    : new Date(a.due).getTime(),
+        page  : 'assignment',
+        params: { assignmentId: a.id },
+      });
+    } else if (a.due <= inTwoDays) {
+      // ── Due soon: today, tomorrow, or in 2 days ───────────────────────
+      let when;
+      if (a.due === today)     when = 'today';
+      else if (a.due === tomorrow) when = 'tomorrow';
+      else                         when = 'in 2 days';
+
+      notifs.push({
+        id    : `due-soon:${a.id}`,
+        icon  : '⏰',
+        title : `${courseName} — ${a.title} is due ${when}`,
+        detail: `Due ${formatDate(a.due)}`,
+        ts    : new Date(a.due).getTime(),
+        page  : 'assignment',
+        params: { assignmentId: a.id },
+      });
+    }
   });
 
-  // Sort newest first (highest timestamp first)
+  // Sort newest first (highest due-date timestamp first)
   notifs.sort((a, b) => b.ts - a.ts);
   return notifs;
 }
