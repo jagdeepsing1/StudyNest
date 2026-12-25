@@ -35,6 +35,7 @@ function navigate(page, params = {}) {
   renderPage();
   updateNav();
   updateInboxBadge();
+  updateNotifBadge();
   // Close mobile sidebar on navigate
   sidebar.classList.remove('open');
   sidebarOverlay.classList.remove('visible');
@@ -1561,7 +1562,233 @@ function renderSettings() {
 }
 
 // ══════════════════════════════════════════════
+// NOTIFICATION CENTER
+// ══════════════════════════════════════════════
+
+/**
+ * buildNotifications() — the single notification source for now.
+ *
+ * Returns an array of notification objects sorted newest first.
+ * Each object has:
+ *   id      — stable string; same input data always produces the same id
+ *   icon    — emoji shown in the row
+ *   title   — short headline
+ *   detail  — one-line supporting text
+ *   ts      — numeric timestamp (ms) used for "2 days ago" etc.
+ *   page    — page name passed to navigate()
+ *   params  — params object passed to navigate()
+ *
+ * To add a new notification source in the future, just push more objects
+ * into the `notifs` array and return it — the rest of the UI picks them up.
+ */
+function buildNotifications() {
+  const notifs = [];
+  const today  = todayStr();
+
+  // dateOffset(n) — returns the local YYYY-MM-DD string for today + n days.
+  // Uses the same local-time approach as todayStr() to avoid DST surprises.
+  function dateOffset(n) {
+    const d = new Date();
+    d.setDate(d.getDate() + n);
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  }
+
+  const tomorrow  = dateOffset(1);
+  const inTwoDays = dateOffset(2);
+
+  SN_STORAGE.getAssignments().forEach(a => {
+    // Skip assignments that are already done
+    if (['submitted', 'graded'].includes(a.status)) return;
+    if (!a.due) return;
+
+    const course = SN_DATA.courses.find(c => c.id === a.courseId);
+    const courseName = course ? course.name : a.courseId;
+
+    if (isOverdue(a.due)) {
+      // ── Overdue ──────────────────────────────────────────────────────
+      // Stable ID uses prefix 'overdue:' so a previously due-soon
+      // notification becomes a distinct new unread overdue notification.
+      notifs.push({
+        id    : `overdue:${a.id}`,
+        icon  : '⚠️',
+        title : `${courseName} — ${a.title} is overdue`,
+        detail: `Was due ${formatDate(a.due)}`,
+        ts    : new Date(a.due).getTime(),
+        page  : 'assignment',
+        params: { assignmentId: a.id },
+      });
+    } else if (a.due <= inTwoDays) {
+      // ── Due soon: today, tomorrow, or in 2 days ───────────────────────
+      let when;
+      if (a.due === today)     when = 'today';
+      else if (a.due === tomorrow) when = 'tomorrow';
+      else                         when = 'in 2 days';
+
+      notifs.push({
+        id    : `due-soon:${a.id}`,
+        icon  : '⏰',
+        title : `${courseName} — ${a.title} is due ${when}`,
+        detail: `Due ${formatDate(a.due)}`,
+        ts    : new Date(a.due).getTime(),
+        page  : 'assignment',
+        params: { assignmentId: a.id },
+      });
+    }
+  });
+
+  // Sort newest first (highest due-date timestamp first)
+  notifs.sort((a, b) => b.ts - a.ts);
+  return notifs;
+}
+
+/**
+ * relativeTime(ts) — converts a timestamp into a human-readable relative
+ * string for both past and future dates, e.g. "2 days ago" or "in 3 days".
+ */
+function relativeTime(ts) {
+  const diff  = Date.now() - ts;   // positive = past, negative = future
+  const abs   = Math.abs(diff);
+  const mins  = Math.floor(abs / 60000);
+  const hours = Math.floor(abs / 3600000);
+  const days  = Math.floor(abs / 86400000);
+
+  if (abs < 60000) return 'just now';
+
+  if (diff > 0) {
+    // past
+    if (mins  < 60)  return `${mins} ${mins  === 1 ? 'minute' : 'minutes'} ago`;
+    if (hours < 24)  return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
+    return                   `${days} ${days  === 1 ? 'day' : 'days'} ago`;
+  } else {
+    // future
+    if (mins  < 60)  return `in ${mins} ${mins  === 1 ? 'minute' : 'minutes'}`;
+    if (hours < 24)  return `in ${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+    return                  `in ${days} ${days  === 1 ? 'day' : 'days'}`;
+  }
+}
+
+/**
+ * updateNotifBadge() — reads current notifications + read state and sets
+ * the badge count on the bell icon.  Called on every navigate().
+ */
+function updateNotifBadge() {
+  const badge   = document.getElementById('notif-badge');
+  if (!badge) return;
+  const readIds = SN_STORAGE.getReadNotifIds();
+  const unread  = buildNotifications().filter(n => !readIds.includes(n.id)).length;
+  badge.textContent = unread > 9 ? '9+' : String(unread);
+  badge.style.display = unread > 0 ? 'inline-flex' : 'none';
+}
+
+/**
+ * renderNotifPanel() — builds and injects the notification rows into the
+ * panel's list div.  Called each time the panel opens so the list is fresh.
+ */
+function renderNotifPanel() {
+  const listEl  = document.getElementById('notif-list');
+  if (!listEl) return;
+  const notifs  = buildNotifications();
+  const readIds = SN_STORAGE.getReadNotifIds();
+
+  if (notifs.length === 0) {
+    listEl.innerHTML = '<div class="notif-empty">You\'re all caught up 🎉</div>';
+    return;
+  }
+
+  listEl.innerHTML = notifs.map(n => {
+    const isRead = readIds.includes(n.id);
+    return `
+      <div class="notif-row ${isRead ? '' : 'unread'}"
+           data-notif-id="${escHtml(n.id)}"
+           data-page="${escHtml(n.page)}"
+           data-params="${escHtml(JSON.stringify(n.params))}">
+        <div class="notif-icon">${escHtml(n.icon)}</div>
+        <div class="notif-body">
+          <div class="notif-title">${escHtml(n.title)}</div>
+          <div class="notif-detail">${escHtml(n.detail)}</div>
+          <div class="notif-time">${relativeTime(n.ts)}</div>
+        </div>
+      </div>`;
+  }).join('');
+
+  // Wire row clicks inside the panel (panel is re-rendered on open, so no
+  // duplicate listeners — each open starts fresh)
+  listEl.querySelectorAll('.notif-row').forEach(row => {
+    row.addEventListener('click', () => {
+      const id     = row.dataset.notifId;
+      const page   = row.dataset.page;
+      const params = JSON.parse(row.dataset.params || '{}');
+      SN_STORAGE.markNotifRead(id);
+      closeNotifPanel();
+      navigate(page, params);
+    });
+  });
+}
+
+/** Opens the panel, renders fresh content, updates aria state. */
+function openNotifPanel() {
+  const panel = document.getElementById('notif-panel');
+  const bell  = document.getElementById('notif-bell');
+  if (!panel || !bell) return;
+  renderNotifPanel();
+  panel.hidden = false;
+  bell.setAttribute('aria-expanded', 'true');
+}
+
+/** Closes the panel, updates aria state. */
+function closeNotifPanel() {
+  const panel = document.getElementById('notif-panel');
+  const bell  = document.getElementById('notif-bell');
+  if (!panel || !bell) return;
+  panel.hidden = true;
+  bell.setAttribute('aria-expanded', 'false');
+}
+
+/**
+ * initNotifBell() — wires up all notification event listeners exactly once
+ * at boot.  Uses a single document-level handler for outside-click and
+ * Escape so there are no duplicate listeners across navigations.
+ */
+function initNotifBell() {
+  const bell     = document.getElementById('notif-bell');
+  const wrap     = document.getElementById('notif-wrap');
+  const markAll  = document.getElementById('notif-mark-all');
+  if (!bell || !wrap || !markAll) return;
+
+  // Toggle panel on bell click
+  bell.addEventListener('click', e => {
+    e.stopPropagation();
+    const panel = document.getElementById('notif-panel');
+    if (panel.hidden) {
+      openNotifPanel();
+    } else {
+      closeNotifPanel();
+    }
+  });
+
+  // Mark all as read
+  markAll.addEventListener('click', e => {
+    e.stopPropagation();
+    const allIds = buildNotifications().map(n => n.id);
+    SN_STORAGE.markAllNotifsRead(allIds);
+    renderNotifPanel();
+    updateNotifBadge();
+  });
+
+  // Close on outside click (wired once on document)
+  document.addEventListener('click', e => {
+    if (!wrap.contains(e.target)) closeNotifPanel();
+  });
+
+  // Close on Escape key
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeNotifPanel();
+  });
+}
+
+// ══════════════════════════════════════════════
 // BOOT
 // ══════════════════════════════════════════════
 
 navigate('dashboard');
+initNotifBell();

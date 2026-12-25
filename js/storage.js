@@ -14,6 +14,8 @@ const SN_STORAGE = (() => {
     settings    : 'sn_settings',
   };
 
+  const NOTIF_READ_KEY = 'sn_notifications_read';
+
   // ── Generic helpers ───────────────────────────────────────────────────
   function load(key, fallback) {
     try {
@@ -217,10 +219,35 @@ const SN_STORAGE = (() => {
   }
 
   // ══════════════════════════════════════════════
+  // NOTIFICATIONS — read-state only
+  // Only the set of read notification IDs is persisted.
+  // Notifications themselves are computed fresh from source data each time.
+  // ══════════════════════════════════════════════
+
+  function getReadNotifIds() {
+    return load(NOTIF_READ_KEY, []);
+  }
+
+  function markNotifRead(id) {
+    const ids = getReadNotifIds();
+    if (!ids.includes(id)) {
+      ids.push(id);
+      save(NOTIF_READ_KEY, ids);
+    }
+  }
+
+  function markAllNotifsRead(ids) {
+    const existing = getReadNotifIds();
+    // Merge without duplicates using a Set, then convert back to array
+    save(NOTIF_READ_KEY, [...new Set([...existing, ...ids])]);
+  }
+
+  // ══════════════════════════════════════════════
   // RESET (dev helper — clears all stored state)
   // ══════════════════════════════════════════════
   function resetAll() {
     Object.values(KEYS).forEach(k => localStorage.removeItem(k));
+    localStorage.removeItem(NOTIF_READ_KEY);
     seedIfNeeded();
   }
 
@@ -239,6 +266,8 @@ const SN_STORAGE = (() => {
     getMessages, markMessageRead, markMessageUnread, deleteMessage, unreadCount,
     // Settings
     getDefaultSettings, getSettings, saveSettings,
+    // Notifications
+    getReadNotifIds, markNotifRead, markAllNotifsRead,
     // Dev
     resetAll,
   };
